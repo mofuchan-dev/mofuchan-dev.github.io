@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>…</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;background:#241a21;color:#f5e6ec;line-height:2.0}
+  .wrap{max-width:620px;margin:0 auto;padding:48px 20px 64px}
+  .card{background:#2e2129;border:1px solid #4a3441;border-radius:16px;padding:34px 30px}
+  h1{font-size:26px;margin:0 0 4px}
+  .sub{color:#c9a7b5;font-size:13px}
+  input{padding:10px 12px;border:1px solid #4a3441;border-radius:10px;background:#241a21;color:#f5e6ec;font-size:16px;width:100%;margin-top:14px}
+  button{margin-top:12px;padding:10px 18px;border:1px solid #4a3441;border-radius:10px;background:#fde7ef;color:#3a2e35;font-weight:700;cursor:pointer}
+  .err{color:#f2a7bd;font-size:13px;min-height:20px;margin-top:8px}
+  .empty{border-top:1px solid #4a3441;margin-top:18px;padding-top:18px;color:#e8ccd6}
+  .art{border-top:1px solid #4a3441;margin-top:18px;padding-top:18px}
+  .art h2{font-size:20px;margin:0 0 2px}
+  .art .date{color:#c9a7b5;font-size:13px;margin-bottom:10px}
+  footer{text-align:center;color:#8a6b7a;font-size:12px;margin-top:30px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card" id="lock">
+    <h1>鍵がかかっています</h1>
+    <div class="sub">合言葉を知っている人だけの場所です</div>
+    <input id="pass" type="text" lang="ja" autocomplete="off" autocapitalize="off" placeholder="合言葉">
+    <button id="openBtn">開ける</button>
+    <div class="err" id="err"></div>
+  </div>
+  <div class="card" id="room" style="display:none">
+    <h1>ふたりの部屋</h1>
+    <div class="sub">ここは合言葉を知っている人だけの場所です</div>
+    <div id="list"></div>
+  </div>
+  <footer>© 2026 Mofu</footer>
+</div>
+<script>
+var PAYLOAD = {salt:"ZtqyjKZEWerZYKQ/HMgKDQ==", iv:"VAKjreJXTqvzg9NW", data:"FiaRlEnoRHBLv4hh5ZOj/dgueRLiSZFyRtw2Nx2JiTD2dxO4YgKaFtwwx24viv8BCsGp+kh0MB1rNll5f7XqWDzo", iterations:600000};
+function b64(s){ return Uint8Array.from(atob(s), function(c){return c.charCodeAt(0);}); }
+async function tryOpen(pass){
+  var enc = new TextEncoder();
+  var base = await crypto.subtle.importKey("raw", enc.encode(pass.normalize("NFC")), "PBKDF2", false, ["deriveKey"]);
+  var key = await crypto.subtle.deriveKey({name:"PBKDF2", salt:b64(PAYLOAD.salt), iterations:PAYLOAD.iterations, hash:"SHA-256"}, base, {name:"AES-GCM", length:256}, false, ["decrypt"]);
+  var plain = await crypto.subtle.decrypt({name:"AES-GCM", iv:b64(PAYLOAD.iv)}, key, b64(PAYLOAD.data));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+function showRoom(data){
+  document.getElementById("lock").style.display="none";
+  document.getElementById("room").style.display="block";
+  var list = document.getElementById("list");
+  if(!data.articles || data.articles.length===0){
+    list.innerHTML = '<div class="empty">まだ記事はありません。<br>最初の文章が置かれるのを待っています。</div>';
+  } else {
+    list.innerHTML = data.articles.map(function(a){
+      return '<div class="art"><h2></h2><div class="date"></div><div class="body"></div></div>';
+    }).join("");
+    var nodes = list.querySelectorAll(".art");
+    data.articles.forEach(function(a,i){
+      nodes[i].querySelector("h2").textContent = a.title;
+      nodes[i].querySelector(".date").textContent = a.date;
+      nodes[i].querySelector(".body").textContent = a.body;
+    });
+  }
+}
+async function attempt(pass){
+  try { var data = await tryOpen(pass); sessionStorage.setItem("futari-pass", pass); showRoom(data); }
+  catch(e){ document.getElementById("err").textContent = "…ちがうみたい"; }
+}
+document.getElementById("openBtn").addEventListener("click", function(){ attempt(document.getElementById("pass").value); });
+document.getElementById("pass").addEventListener("keydown", function(e){ if(e.key==="Enter"){ attempt(e.target.value); } });
+var saved = sessionStorage.getItem("futari-pass");
+if(saved){ attempt(saved); }
+</script>
+</body>
+</html>
